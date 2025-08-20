@@ -1,0 +1,2311 @@
+<script lang="ts" setup>
+import type { VForm } from 'vuetify/components';
+import { DateHelper, ObjectHelper, StringHelper, TableHelper, WindowHelper } from '@/common/helper';
+import Toast from '@/common/toast';
+import Validation from '@/common/validation';
+import type IplatDataTable from '@/components/ui/IplatDataTable.vue';
+import type IplatTextField from '@/components/ui/IplatTextField.vue';
+import type IplatDynamicSearch from '@/components/ui/iplatDynamicSearch/IplatDynamicSearch.vue';
+import { initialActiveState, initialStringValue } from '@/constants/initialFieldValue';
+import type { RowItem, TableRow } from '@/models/common/table-row.model';
+import { useDialogConfirmStore } from '@/store/dialogConfirmStore';
+import { useDialogHttpStore } from '@/store/dialogHttpStore';
+import { useDraftingStore } from '@/store/draftingStore';
+import { useOverlayStore } from '@/store/loadingStore';
+import {
+  CARD_COLLAPSE_PANEL_STATUS,
+  DATETIME_FORMAT,
+  FUNCTIONAL_SETTINGS_FUNCTION_ID_CONSTANT,
+  SYSTEM_SETTING_REQUEST,
+  TOAST_TYPE
+} from '~/constants/constant';
+import { DialogType } from '~/enum/common/dialog-type.enum';
+import { MailType } from '~/enum/common/mail-type.enum';
+import { BillingPeriod } from '~/enum/contract/billing/billing-period.enum';
+import { Prorate } from '~/enum/contract/billing/prorate.enum';
+import { ServiceDiv } from '~/enum/contract/electricity-contract-plan-div.enum';
+import { AttendancePossibility } from '~/enum/contract/high-voltage/attendance-possibility.enum';
+import { DailyRoundingClassification } from '~/enum/contract/master/daily-rounding-classification.enum';
+import { NameEditability } from '~/enum/contract/master/name-editability.enum';
+import { PriceChangePossibility } from '~/enum/contract/master/price-change-possibility.enum';
+import { TaxCategory } from '~/enum/contract/master/tax-category.enum';
+import { AncillaryPartner } from '~/enum/contract/unit-price-master-ancillary-partner.enum';
+import { CalculationMethod } from '~/enum/contract/unit-price-master-calculation-method.enum';
+import { TargetDivision } from '~/enum/contract/unit-price-master-target-division.enum';
+import type { BaseAddress } from '~/models/common/base-address.model';
+import type { DynamicSearch } from '~/models/common/dynamic-search.model';
+import type { SystemSetting } from '~/models/common/system-setting.model';
+import type { DropDownItemModel } from '~/models/contract/drop-down-item.model';
+import type { FunctionalGeneralSetting } from '~/models/contract/functional-general-setting.model';
+import type { FunctionalGeneralSettingsSearchRequest } from '~/models/contract/request/functional-general-settings-search-request.model';
+import type { UnitPriceInfoDeleteRequest } from '~/models/contract/request/unit-price-info-delete-request.model';
+import type { UnitPriceInfoRegisterRequest } from '~/models/contract/request/unit-price-info-register-request.model';
+import type { UnitPriceInfoSearchRequest } from '~/models/contract/request/unit-price-info-search-request.model';
+import type { ExtendedFreeSummary, FreeSummary } from '~/models/contract/response/free-summary.model';
+import type { UnitPriceInfoGetResponse } from '~/models/contract/response/unit-price-info-get-response.model';
+import type { UnitPriceInfoSearchResponse } from '~/models/contract/response/unit-price-info-search-response.model';
+import type { UnitPriceInfo } from '~/models/contract/unit-price-info.model';
+import type { MailTemplate } from '~/models/master/mail-template.model';
+import type { MailTemplateSearchRequest } from '~/models/master/request/mail-template-search-request.model';
+import type { AgencySearchResponse } from '~/models/master/response/agency-search-response-model';
+import systemSettingRepository from '~/repositories/contract/system-setting.repository';
+import agencyMasterRepository from '~/repositories/master/agency-master.repository';
+import functionalGeneralSettingsSearchRepository from '~/repositories/master/functional-general-settings.search.repository';
+import mailTemplateRepository from '~/repositories/master/mail-template.repository';
+import unitPriceMasterRepository from '~/repositories/master/unit-price-master.repository';
+
+i18nUtil.defaultPagePath = 'page.unitPriceMaster';
+const I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY = 'inputUnitPriceInfo';
+const I18N_INPUT_PRICE_INFO_PARENT_KEY = `${I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY}.basicInfo`;
+const I18N_ELECTRICITY_BUSINESS_RELATED_INFO = `${I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY}.electricityBusinessRelatedInfo`;
+const I18N_PRICE_INFO_PARENT_KEY = `${I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY}.priceInfo`;
+const I18N_CATEGORY_INFO_PARENT_KEY = `${I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY}.categoryInfo`;
+const I18N_SUMMARY_ITEM_PARENT_KEY = `${I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY}.summaryItem`;
+const I18N_AGENCY_SETTING_INFO_PARENT_KEY = `${I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY}.agencySetting`;
+const I18N_AREA_SETTING_PARENT_KEY = `${I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY}.areaSetting`;
+const I18N_ADDITIONAL_SERVICES_PARENT_KEY = `${I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY}.additionalServices`;
+const I18N_MAIL_SETTINGS_PARENT_KEY = `${I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY}.mailSettings`;
+const I18N_ABOLITION_AGENCY_APPLICATION_PARENT_KEY = `${I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY}.abolitionAgencyApplicationUnavailablePeriod`;
+const I18N_PONTA_MANAGEMENT_PARENT_KEY = `${I18N_INPUT_UNIT_PRICE_INFO_PARENT_KEY}.pontaManagement`;
+const EXCESS_MAX_NUMBER_FLAG = 1;
+const CURRENT_BILLING_DELAY_MONTHS = 0;
+const FREE_SUMMARY_REQUIRED_LENGTH = 11;
+const MESSAGE_ERROR_SYSTEM_FAILURE = i18nUtil.getSystemFailureMessage();
+const BILLING_INTERVAL_MONTHLY = 1;
+const ELW_POWER_SERVICE_DIVS = [
+  ServiceDiv.ELW_POWER_LOW_PRESSURE_CONTRACT.key,
+  ServiceDiv.ELW_POWER_HIGH_PRESSURE_CONTRACT.key
+];
+
+const dialogHttp = useDialogHttpStore();
+const draftingStore = useDraftingStore();
+const dialogConfirm = useDialogConfirmStore();
+const overlayStore = useOverlayStore();
+
+const formRef = ref<VForm | null>(null);
+const unitPriceInfoTableRef = ref<typeof IplatDataTable | null>(null);
+const serviceClassCdRef = ref<typeof IplatDynamicSearch | null>(null);
+const serviceDetailClassCdRef = ref<typeof IplatDynamicSearch | null>(null);
+const connectionPowerTransmissionServiceMenuCdRef = ref<typeof IplatDynamicSearch | null>(null);
+const electricityContractPlanDivCdRef = ref<typeof IplatDynamicSearch | null>(null);
+const freeSummaryItem1Ref = ref<typeof IplatDynamicSearch | null>(null);
+const freeSummaryItem2Ref = ref<typeof IplatDynamicSearch | null>(null);
+const freeSummaryItem3Ref = ref<typeof IplatDynamicSearch | null>(null);
+const freeSummaryItem4Ref = ref<typeof IplatDynamicSearch | null>(null);
+const freeSummaryItem5Ref = ref<typeof IplatDynamicSearch | null>(null);
+const freeSummaryItem6Ref = ref<typeof IplatDynamicSearch | null>(null);
+const freeSummaryItem7Ref = ref<typeof IplatDynamicSearch | null>(null);
+const freeSummaryItem8Ref = ref<typeof IplatDynamicSearch | null>(null);
+const freeSummaryItem9Ref = ref<typeof IplatDynamicSearch | null>(null);
+const freeSummaryItem10Ref = ref<typeof IplatDynamicSearch | null>(null);
+const freeSummaryItem11Ref = ref<typeof IplatDynamicSearch | null>(null);
+const searchCustomerFormRef = ref<VForm | null>(null);
+const planIdRef = ref<typeof IplatTextField | null>(null);
+
+const isDisabledDiscountChildSetting = ref<boolean>(false);
+const isDisabledDiscountParentSetting = ref<boolean>(false);
+const isRequiredDailyRoundingClassification = ref<boolean>(false);
+const searchConditionPanelStatus = ref(CARD_COLLAPSE_PANEL_STATUS.OPEN);
+const isDisabledUnitPriceInfo = ref<boolean>(true);
+const disablesElectricityBusinessInfo = ref<boolean>(true);
+const isDisabledByModeEdit = ref<boolean>(true);
+const isDisabledByModeAdd = ref<boolean>(true);
+const isRequiredProrateFractionProcessing = ref<boolean>(false);
+const isClickRegisterBtn = ref<boolean>(false);
+const isRequiredElectricityContractPlanDivCd = ref<boolean>(true);
+const isViewAncillarySection = ref<boolean>(true);
+const isPowerLowPressure = ref<boolean>(false);
+const isViewMailSettings = ref<boolean>(true);
+const isViewAbolitionAgencyApplicationUnavailablePeriod = ref<boolean>(true);
+const isSystemChangingServiceClass = ref<boolean>(false);
+const isEditInitializing = ref<boolean>(false);
+
+const unitPriceInfoList = ref<Array<UnitPriceInfo>>([]);
+const monthBillingDelayList = ref<Array<DropDownItemModel>>([]);
+const portalMailList = ref<Array<DropDownItemModel>>([]);
+const customerMailList = ref<Array<DropDownItemModel>>([]);
+const electricPowerCompanyAreas = ref<Array<SystemSetting>>([]);
+const freeSummaryTitleList = ref<Array<ExtendedFreeSummary>>([]);
+const unitPriceMasterItems = reactive<UnitPriceInfoSearchResponse>({
+  unitPriceInfo: [],
+  maxRecordCount: 0,
+  excessFlag: 0
+});
+const unitPriceInfoSearch = reactive<UnitPriceInfoSearchRequest>({
+  unitPriceCd: '',
+  unitName: '',
+  serviceClassCd: '',
+  serviceDetailClassCd: ''
+});
+
+const initSearchConditionGroup = JSON.stringify({
+  unitPriceCd: { ...initialActiveState, ...initialStringValue },
+  unitName: { ...initialActiveState, ...initialStringValue },
+  serviceClassCd: { ...initialActiveState, ...initialStringValue },
+  serviceDetailClassCd: { ...initialActiveState, ...initialStringValue }
+});
+const searchConditionGroup = reactive(JSON.parse(initSearchConditionGroup));
+
+const initUnitPriceMasterData: UnitPriceInfoGetResponse = {
+  unitPriceCd: '',
+  unitPriceName: '',
+  setDiscountParentFlag: null,
+  childUnitPriceConfigurableFlag: null,
+  serviceClassCd: null,
+  serviceClassName: null,
+  serviceDetailClassCd: null,
+  serviceDetailClassName: null,
+  planId: '',
+  connectionPowerTransmissionServiceMenuCd: null,
+  connectionPowerTransmissionServiceMenuName: null,
+  electricityContractPlanDivCd: null,
+  electricityContractPlanDivName: null,
+  unitPrice: null,
+  taxDiv: null,
+  nameChangePossibility: null,
+  priceChangePossibility: null,
+  billingDelayMonthsNumber: 0,
+  prorate: null,
+  prorateFractionProcessing: null,
+  billingInterval: null,
+  billingTiming: null,
+  freeSummaryItem1: null,
+  freeSummaryItem1Name: null,
+  freeSummaryItem2: null,
+  freeSummaryItem2Name: null,
+  freeSummaryItem3: null,
+  freeSummaryItem3Name: null,
+  freeSummaryItem4: null,
+  freeSummaryItem4Name: null,
+  freeSummaryItem5: null,
+  freeSummaryItem5Name: null,
+  freeSummaryItem6: null,
+  freeSummaryItem6Name: null,
+  freeSummaryItem7: null,
+  freeSummaryItem7Name: null,
+  freeSummaryItem8: null,
+  freeSummaryItem8Name: null,
+  freeSummaryItem9: null,
+  freeSummaryItem9Name: null,
+  freeSummaryItem10: null,
+  freeSummaryItem10Name: null,
+  freeSummaryItem11: null,
+  freeSummaryItem11Name: null,
+  versionNo: 0,
+  agencyList: [],
+  areaList: [],
+  contractUseCount: 0,
+  ancillaryApplyStartYmd: null,
+  ancillaryApplyFinishYmd: null,
+  ancillaryFirstMonths: null,
+  ancillaryAppliedInterval: null,
+  ancillaryCount: null,
+  ancillaryCountNoLimit: null,
+  ancillaryPartner: null,
+  ancillaryCalculationMethod: null,
+  ancillaryConfficient: null,
+  isAncillaryAppliedToBill: null,
+  isAncillaryAppliedToBasic: null,
+  isAncillaryAppliedToEle: null,
+  isAncillaryAppliedToMarketLinkage: null,
+  isAncillaryAppliedToMarketAdjustment: null,
+  isAncillaryAppliedToFuelcost: null,
+  isAncillaryAppliedToRendue: null,
+  isAncillaryAppliedToDiscount: null,
+  isAncillaryAppliedToArbitraryPrice: null,
+  abolitionAgencyApplicationUnavailablePeriodStartYmd: undefined,
+  abolitionAgencyApplicationUnavailablePeriodFinishYmd: undefined,
+  planPointTargetDiv: 0,
+  unitPointTargetDiv: 0,
+  pointGrantUnit: 0,
+  perUnitGrantPoint: 0,
+  portalUsageGuideMailTemplateId: null,
+  customerNoInformationMailTemplateId: null
+};
+const unitPriceMasterData = reactive<UnitPriceInfoGetResponse>(ObjectHelper.deepClone(initUnitPriceMasterData));
+
+const agencySwitchData = reactive({
+  key: Math.random(),
+  sourceItems: [] as Array<RowItem<BaseAddress>>,
+  targetItems: [] as Array<RowItem<BaseAddress>>
+});
+
+const areaSettingData = reactive({
+  key: Math.random(),
+  sourceItems: [] as Array<SystemSetting>,
+  targetItems: [] as Array<SystemSetting>
+});
+const beforeChangePlanId = ref<string>('');
+const powerTransmissionServiceKey = ref<string>('');
+const connectionPowerTransmissionServiceMenuCdStr = ref<string | null>(null);
+
+const codeStatus200 = { 200: i18nUtil.getMessage('009107') };
+const codeStatus499 = { 499: i18nUtil.getMessage('000278') };
+const message000076 = { 401: i18nUtil.getMessage('000076', '0_targetUnitPriceData') };
+const message000316 = { 410: i18nUtil.getMessage('000316', '0_unitPrice') };
+const message000303 = { 401: i18nUtil.getMessage('000303', '0_itemDeleted') };
+
+const tableHeader = [
+  {
+    key: 'index',
+    title: 'No',
+    align: 'center',
+    width: '10px',
+    sortable: false
+  },
+  {
+    key: 'unitPriceCd',
+    title: i18nUtil.getCommonText('unitPriceCd'),
+    align: 'center',
+    width: '120px',
+    sortable: false
+  },
+  {
+    key: 'unitName',
+    title: i18nUtil.getCommonText('unitName'),
+    align: 'start',
+    width: '650px',
+    sortable: false
+  },
+  {
+    key: 'billingInterval',
+    title: i18nUtil.getCommonText('billingInterval'),
+    align: 'start',
+    width: '120px',
+    sortable: false
+  },
+  {
+    key: 'billingTiming',
+    title: i18nUtil.getCommonText('billingTiming'),
+    align: 'start',
+    width: '120px',
+    sortable: false
+  },
+  {
+    key: 'unitPrice',
+    title: i18nUtil.getCommonText('billingUnitPrice'),
+    align: 'end',
+    width: '120px',
+    sortable: false
+  }
+];
+
+const taxCategoryList = TaxCategory.list();
+const nameEditAbilityList = NameEditability.list();
+const priceChangePossibilityList = PriceChangePossibility.list();
+const billingPeriodList = BillingPeriod.list();
+const prorateList = Prorate.list();
+const dailyRoundingClassificationList = DailyRoundingClassification.list();
+
+/**
+ * 割引親設定の監視値。
+ */
+watch(
+  () => unitPriceMasterData.setDiscountParentFlag,
+  (discountParentSettingNewVal) => {
+    if (discountParentSettingNewVal === AttendancePossibility.POSSIBLE.key) {
+      isDisabledDiscountChildSetting.value = true;
+      unitPriceMasterData.childUnitPriceConfigurableFlag = null;
+    } else {
+      isDisabledDiscountChildSetting.value = false;
+    }
+  }
+);
+
+/**
+ * 請求間隔の監視値。
+ */
+watch(
+  () => unitPriceMasterData.billingInterval,
+  (billingIntervalNewVal) => {
+    isRequiredProrateFractionProcessing.value =
+      StringHelper.isNotEmpty(billingIntervalNewVal?.toString() || '') &&
+      billingIntervalNewVal !== BILLING_INTERVAL_MONTHLY;
+  }
+);
+
+/**
+ * 毎日のレート適用カテゴリの監視値。
+ */
+watch(
+  () => unitPriceMasterData.prorate,
+  (prorateNewVal) => {
+    isRequiredDailyRoundingClassification.value = prorateNewVal != null && prorateNewVal !== Prorate.NONE.key;
+  }
+);
+
+/**
+ * 割引子設定の時計値。
+ */
+watch(
+  () => unitPriceMasterData.childUnitPriceConfigurableFlag,
+  (discountChildSettingNewVal) => {
+    if (discountChildSettingNewVal === AttendancePossibility.POSSIBLE.key) {
+      isDisabledDiscountParentSetting.value = true;
+      unitPriceMasterData.setDiscountParentFlag = null;
+    } else {
+      isDisabledDiscountParentSetting.value = false;
+    }
+  }
+);
+
+/**
+ * サービス分類を監視。
+ */
+watch(
+  () => unitPriceMasterData.serviceClassCd,
+  (serviceClassCd) => {
+    if (isSystemChangingServiceClass.value && !(isDisabledByModeEdit.value && !isDisabledByModeAdd.value)) {
+      isSystemChangingServiceClass.value = false;
+      return;
+    }
+    if (ELW_POWER_SERVICE_DIVS.some((div) => div === serviceClassCd)) {
+      disablesElectricityBusinessInfo.value = false;
+      const isLowPressure = ServiceDiv.ELW_POWER_LOW_PRESSURE_CONTRACT.key === serviceClassCd;
+      isRequiredElectricityContractPlanDivCd.value = isLowPressure;
+      if (!(isDisabledByModeEdit.value && !isDisabledByModeAdd.value)) {
+        unitPriceMasterData.portalUsageGuideMailTemplateId = null;
+        unitPriceMasterData.customerNoInformationMailTemplateId = null;
+      } else {
+        if (!isEditInitializing.value) {
+          unitPriceMasterData.portalUsageGuideMailTemplateId = null;
+          unitPriceMasterData.customerNoInformationMailTemplateId = null;
+        }
+      }
+      powerTransmissionServiceKey.value =
+        serviceClassCd === ServiceDiv.ELW_POWER_LOW_PRESSURE_CONTRACT.key
+          ? SYSTEM_SETTING_REQUEST.SETTING_KEY_POWER_TRANSMISSION_SERVICE_MENU_LOW
+          : SYSTEM_SETTING_REQUEST.SETTING_KEY_POWER_TRANSMISSION_SERVICE_MENU_HIGH;
+      isViewAncillarySection.value = false;
+      unitPriceMasterData.isAncillaryAppliedToBill = null;
+      unitPriceMasterData.isAncillaryAppliedToBasic = null;
+      unitPriceMasterData.isAncillaryAppliedToEle = null;
+      unitPriceMasterData.isAncillaryAppliedToRendue = null;
+      unitPriceMasterData.isAncillaryAppliedToFuelcost = null;
+      unitPriceMasterData.isAncillaryAppliedToMarketLinkage = null;
+      unitPriceMasterData.isAncillaryAppliedToMarketAdjustment = null;
+      unitPriceMasterData.isAncillaryAppliedToDiscount = null;
+      unitPriceMasterData.isAncillaryAppliedToArbitraryPrice = null;
+      unitPriceMasterData.ancillaryApplyStartYmd = null;
+      unitPriceMasterData.ancillaryApplyFinishYmd = null;
+      unitPriceMasterData.ancillaryFirstMonths = null;
+      unitPriceMasterData.ancillaryAppliedInterval = null;
+      unitPriceMasterData.ancillaryCount = null;
+      unitPriceMasterData.ancillaryCountNoLimit = null;
+      unitPriceMasterData.ancillaryPartner = null;
+      unitPriceMasterData.ancillaryCalculationMethod = null;
+      unitPriceMasterData.ancillaryConfficient = null;
+    } else {
+      disablesElectricityBusinessInfo.value = true;
+      isViewAncillarySection.value = true;
+    }
+    isPowerLowPressure.value = ServiceDiv.ELW_POWER_LOW_PRESSURE_CONTRACT.key === serviceClassCd;
+    // 電力事業関連情報パネルに空を設定する
+    unitPriceMasterData.planId = '';
+    connectionPowerTransmissionServiceMenuCdStr.value = null;
+    unitPriceMasterData.connectionPowerTransmissionServiceMenuName = null;
+    unitPriceMasterData.electricityContractPlanDivCd = null;
+    unitPriceMasterData.electricityContractPlanDivName = null;
+    if (ServiceDiv.ELW_POWER_LOW_PRESSURE_CONTRACT.key === serviceClassCd) {
+      isPowerLowPressure.value = true;
+      unitPriceMasterData.pointGrantUnit = 0;
+      unitPriceMasterData.perUnitGrantPoint = 0;
+      isViewMailSettings.value = true;
+      isViewAbolitionAgencyApplicationUnavailablePeriod.value = true;
+    } else {
+      isPowerLowPressure.value = false;
+      unitPriceMasterData.planPointTargetDiv = TargetDivision.NOT_APPLICABLE.key;
+      isViewMailSettings.value = false;
+      isViewAbolitionAgencyApplicationUnavailablePeriod.value = false;
+      unitPriceMasterData.abolitionAgencyApplicationUnavailablePeriodStartYmd = undefined;
+      unitPriceMasterData.abolitionAgencyApplicationUnavailablePeriodFinishYmd = undefined;
+      unitPriceMasterData.pointGrantUnit = null;
+      unitPriceMasterData.perUnitGrantPoint = null;
+    }
+    planIdRef.value?.resetValidation();
+    connectionPowerTransmissionServiceMenuCdRef.value?.resetValidation();
+    electricityContractPlanDivCdRef.value?.resetValidation();
+  }
+);
+
+/**
+ * 請求合計額がチェックされた場合、他の項目のチェックをすべて解除する。
+ */
+watch(
+  () => unitPriceMasterData.isAncillaryAppliedToBill,
+  (newVal) => {
+    if (newVal === 1) {
+      unitPriceMasterData.isAncillaryAppliedToBasic = 0;
+      unitPriceMasterData.isAncillaryAppliedToEle = 0;
+      unitPriceMasterData.isAncillaryAppliedToRendue = 0;
+      unitPriceMasterData.isAncillaryAppliedToFuelcost = 0;
+      unitPriceMasterData.isAncillaryAppliedToMarketLinkage = 0;
+      unitPriceMasterData.isAncillaryAppliedToMarketAdjustment = 0;
+      unitPriceMasterData.isAncillaryAppliedToDiscount = 0;
+      unitPriceMasterData.isAncillaryAppliedToArbitraryPrice = 0;
+    }
+  }
+);
+
+/**
+ * 他の項目がチェックされた場合、請求合計額のチェックを解除する。
+ */
+watch(
+  () => [
+    unitPriceMasterData.isAncillaryAppliedToBasic,
+    unitPriceMasterData.isAncillaryAppliedToEle,
+    unitPriceMasterData.isAncillaryAppliedToRendue,
+    unitPriceMasterData.isAncillaryAppliedToFuelcost,
+    unitPriceMasterData.isAncillaryAppliedToMarketLinkage,
+    unitPriceMasterData.isAncillaryAppliedToMarketAdjustment,
+    unitPriceMasterData.isAncillaryAppliedToDiscount,
+    unitPriceMasterData.isAncillaryAppliedToArbitraryPrice
+  ],
+  (newVals) => {
+    if (newVals.some((val) => val === 1)) {
+      unitPriceMasterData.isAncillaryAppliedToBill = 0;
+    }
+  },
+  { deep: true }
+);
+
+const drafting = computed({
+  get() {
+    return draftingStore.getDrafting;
+  },
+  set(input) {
+    draftingStore.updateDrafting(input);
+  }
+});
+
+const isPlanIdRequired = computed(() => {
+  // サービス分類コードに「015：低圧」または「016：高圧」が設定されている 且つ 契約利用件数が0の場合はプランID必須
+  return !disablesElectricityBusinessInfo.value && unitPriceMasterData.contractUseCount === 0;
+});
+
+onMounted(async () => {
+  try {
+    await getBillingDelayMonthNumberData();
+    await getUnitPriceInfoInit();
+    await getElectricPowerCompanyArea();
+    await getMailTemplates();
+  } catch (e) {
+    return;
+  }
+});
+
+/**
+ * クリアボタンをクリック。
+ */
+const onClearSearchCondition = (): void => {
+  Object.assign(searchConditionGroup, JSON.parse(initSearchConditionGroup));
+  if (formRef.value) {
+    formRef.value.resetValidation();
+  }
+  searchCustomerFormRef.value?.resetValidation();
+};
+
+/**
+ * 追加ボタンをクリック。
+ */
+const onActivateAddModeForUnitPriceInfo = async (): Promise<void> => {
+  if (drafting.value) {
+    dialogConfirm.setConfirmResolve(async () => await execAddModeForUnitPriceInfo());
+    dialogConfirm.setContentMessage(i18nUtil.getMessage('000069'));
+    dialogConfirm.setStateShow(true);
+  } else {
+    await execAddModeForUnitPriceInfo();
+  }
+};
+
+/**
+ * 検索ボタンをクリック。
+ *
+ * @param isClickSearchBtn 検索ボタンをクリックします
+ */
+const onSearchUnitPriceInfo = async (isClickSearchBtn: boolean = false): Promise<void> => {
+  const validationResult = await validationUtil.validateAndFocusFirstError(searchCustomerFormRef);
+  if (!validationResult?.valid) {
+    return;
+  }
+  generateSearchCondition(isClickSearchBtn);
+  try {
+    const unitPriceMasterResponse = await unitPriceMasterRepository.unitPriceInfoSearch(unitPriceInfoSearch);
+    Object.assign(unitPriceMasterItems, unitPriceMasterResponse);
+    if (!unitPriceMasterItems?.unitPriceInfo?.length) {
+      dialogHttp.showDialogMessage(DialogType.ERROR, i18nUtil.getMessage('noCorrespondingDataFound'));
+      unitPriceInfoList.value = [];
+      return;
+    }
+    const maxRecordCount = unitPriceMasterItems.maxRecordCount;
+    if (unitPriceMasterItems.excessFlag === EXCESS_MAX_NUMBER_FLAG) {
+      Toast.showManual(TOAST_TYPE.SUCCESS, i18nUtil.getMessage('000048', maxRecordCount));
+    }
+    unitPriceInfoList.value = unitPriceMasterItems.unitPriceInfo.slice(0, maxRecordCount);
+    searchConditionPanelStatus.value = CARD_COLLAPSE_PANEL_STATUS.CLOSED;
+    const tableEl = unitPriceInfoTableRef.value?.$el?.querySelector('.v-table__wrapper');
+    if (tableEl) {
+      tableEl.scrollTop = 0;
+    }
+  } catch (e) {
+    unitPriceInfoList.value = [];
+  } finally {
+    drafting.value = false;
+    await clearUnitPriceMasterData();
+    dialogHttp.setConfirmResolve(() => {
+      return;
+    });
+  }
+};
+
+/**
+ * 選択した項目を編集モードにします。
+ *
+ * @param selected 選択した項目
+ */
+const onActivateEditModeForUnitPriceInfo = (selected: TableRow<UnitPriceInfo>): void => {
+  if (drafting.value) {
+    dialogConfirm.setConfirmParam([selected]);
+    dialogConfirm.setConfirmResolve(() => execEditModeForUnitPriceInfo(selected));
+    dialogConfirm.setContentMessage(i18nUtil.getMessage('000069'));
+    dialogConfirm.setStateShow(true);
+  } else {
+    execEditModeForUnitPriceInfo(selected);
+  }
+};
+
+/**
+ * 行編集ボタンをクリック。
+ *
+ * @param selected 選択された
+ */
+const execEditModeForUnitPriceInfo = async (selected: TableRow<UnitPriceInfo>): Promise<void> => {
+  const unitPriceMasterItem = selected.item;
+  formRef.value?.resetValidation();
+  const langCodes = {
+    ...message000303
+  };
+  try {
+    overlayStore.updateLoading(true);
+    isEditInitializing.value = true;
+    await getMailTemplates();
+    const unitPriceMasterResponse = await unitPriceMasterRepository.getUnitPriceInfo(
+      { unitPriceCd: unitPriceMasterItem.unitPriceCd },
+      langCodes
+    );
+    for (let i = 0; i < FREE_SUMMARY_REQUIRED_LENGTH; i++) {
+      const key = `freeSummaryItem${i + 1}`;
+      if (Object.hasOwn(unitPriceMasterResponse, key)) {
+        const item = unitPriceMasterResponse[key as keyof UnitPriceInfoGetResponse] as string;
+        if (item) {
+          (unitPriceMasterResponse[key as keyof UnitPriceInfoGetResponse] as string) = item?.replace(
+            freeSummaryTitleList.value[i].cdPrefix,
+            ''
+          );
+        }
+      }
+    }
+    Object.assign(unitPriceMasterData, unitPriceMasterResponse);
+    unitPriceMasterData.billingInterval =
+      unitPriceMasterResponse.billingInterval?.toString() !== '0'
+        ? unitPriceMasterResponse.billingInterval
+        : BILLING_INTERVAL_MONTHLY;
+    connectionPowerTransmissionServiceMenuCdStr.value = StringHelper.addLeadingZeros(
+      unitPriceMasterResponse.connectionPowerTransmissionServiceMenuCd?.toString() || '',
+      5
+    );
+    beforeChangePlanId.value = unitPriceMasterData.planId;
+    TableHelper.resetHighlighted(unitPriceInfoList);
+    unitPriceMasterItem.highlighted = true;
+    isDisabledUnitPriceInfo.value = false;
+    isDisabledByModeAdd.value = false;
+    isDisabledByModeEdit.value = true;
+    await nextTick();
+    isEditInitializing.value = false;
+    const agencyMasterData = await getAgencyMasterData();
+    if (!agencyMasterData) {
+      return;
+    }
+    splitAreaMasterData();
+    await validateDynamicSearchData();
+  } finally {
+    drafting.value = false;
+    overlayStore.updateLoading(false);
+  }
+};
+
+/**
+ * 登録ボタンをクリックします。
+ */
+const onRegisterUnitPriceInfo = async (): Promise<void> => {
+  isClickRegisterBtn.value = true;
+  const isValid = await validateForm();
+  if (!isValid) {
+    isClickRegisterBtn.value = false;
+    return;
+  }
+  unitPriceMasterData.agencyList = agencySwitchData.sourceItems.map((agency) => ({
+    agencyCd: agency.agencyCd
+  }));
+  unitPriceMasterData.areaList = areaSettingData.sourceItems.map((area) => ({
+    usePossibleAreaCd: area.settingValue1
+  }));
+  const unitPriceInfoRegisterRequest: UnitPriceInfoRegisterRequest = ObjectHelper.deepClone(unitPriceMasterData);
+  unitPriceInfoRegisterRequest.beforeChangePlanId = beforeChangePlanId.value;
+  unitPriceInfoRegisterRequest.connectionPowerTransmissionServiceMenuCd = Number(
+    connectionPowerTransmissionServiceMenuCdStr.value
+  );
+  unitPriceInfoRegisterRequest.ancillaryApplyStartYmd =
+    DateHelper.changeDateFormat(
+      unitPriceInfoRegisterRequest.ancillaryApplyStartYmd?.trim() || '',
+      DATETIME_FORMAT.YYYYMMDD_SLASH_FORMAT,
+      DATETIME_FORMAT.YYYYMMDD_FORMAT
+    ) || null;
+  unitPriceInfoRegisterRequest.ancillaryApplyFinishYmd =
+    DateHelper.changeDateFormat(
+      unitPriceInfoRegisterRequest.ancillaryApplyFinishYmd?.trim() || '',
+      DATETIME_FORMAT.YYYYMMDD_SLASH_FORMAT,
+      DATETIME_FORMAT.YYYYMMDD_FORMAT
+    ) || null;
+  unitPriceInfoRegisterRequest.abolitionAgencyApplicationUnavailablePeriodStartYmd =
+    DateHelper.changeDateFormat(
+      unitPriceInfoRegisterRequest.abolitionAgencyApplicationUnavailablePeriodStartYmd?.trim() || '',
+      DATETIME_FORMAT.YYYYMMDD_SLASH_FORMAT,
+      DATETIME_FORMAT.YYYYMMDD_FORMAT
+    ) || undefined;
+  unitPriceInfoRegisterRequest.abolitionAgencyApplicationUnavailablePeriodFinishYmd =
+    DateHelper.changeDateFormat(
+      unitPriceInfoRegisterRequest.abolitionAgencyApplicationUnavailablePeriodFinishYmd?.trim() || '',
+      DATETIME_FORMAT.YYYYMMDD_SLASH_FORMAT,
+      DATETIME_FORMAT.YYYYMMDD_FORMAT
+    ) || undefined;
+  try {
+    overlayStore.updateLoading(true);
+    for (let i = 0; i < FREE_SUMMARY_REQUIRED_LENGTH; i++) {
+      const key = `freeSummaryItem${i + 1}`;
+      if (Object.hasOwn(unitPriceInfoRegisterRequest, key)) {
+        const item = unitPriceInfoRegisterRequest[key as keyof UnitPriceInfoRegisterRequest] as string;
+        if (StringHelper.isNotEmpty(item)) {
+          (unitPriceInfoRegisterRequest[key as keyof UnitPriceInfoRegisterRequest] as string) =
+            freeSummaryTitleList.value[i].cdPrefix + item;
+        }
+      }
+    }
+    if (unitPriceMasterData.versionNo) {
+      await handleUpdateUnitPriceInfo(unitPriceInfoRegisterRequest);
+      Toast.showManual(TOAST_TYPE.SUCCESS, i18nUtil.getMessage('009107'));
+      generateSearchCondition(false);
+      await onSearchUnitPriceInfo();
+    } else {
+      await handleRegisterUnitPriceInfo(unitPriceInfoRegisterRequest);
+      Toast.showManual(TOAST_TYPE.SUCCESS, i18nUtil.getMessage('009107'));
+      initDisplay();
+    }
+  } finally {
+    drafting.value = false;
+    isClickRegisterBtn.value = false;
+    WindowHelper().handleDefaultScroll();
+    overlayStore.updateLoading(false);
+  }
+};
+
+/**
+ * 削除ボタンをクリックします。
+ */
+const onDeleteUnitPriceInfo = async (): Promise<void> => {
+  const langCodes = {
+    ...message000076,
+    ...codeStatus499,
+    ...codeStatus200
+  };
+  const unitPriceInfoDeleteRequest = {
+    unitPriceCd: '',
+    versionNo: 0
+  } as UnitPriceInfoDeleteRequest;
+  const unitPriceMaster = ObjectHelper.deepClone(unitPriceMasterData);
+  unitPriceInfoDeleteRequest.unitPriceCd = unitPriceMaster.unitPriceCd;
+  unitPriceInfoDeleteRequest.versionNo = unitPriceMaster.versionNo;
+  try {
+    await unitPriceMasterRepository.deleteUnitPriceInfo(unitPriceInfoDeleteRequest, langCodes);
+    Toast.showManual(TOAST_TYPE.SUCCESS, i18nUtil.getMessage('deletedSuccess'));
+    await onSearchUnitPriceInfo();
+  } finally {
+    drafting.value = false;
+    WindowHelper().handleDefaultScroll();
+  }
+};
+
+/**
+ * 追加ボタンをクリックしたときのハンドル。
+ */
+const execAddModeForUnitPriceInfo = async (): Promise<void> => {
+  TableHelper.resetHighlighted(unitPriceInfoList);
+  unitPriceInfoTableRef.value?.clearSelectedRow();
+  isRequiredDailyRoundingClassification.value = false;
+  isDisabledUnitPriceInfo.value = false;
+  isDisabledDiscountChildSetting.value = false;
+  isDisabledDiscountParentSetting.value = false;
+  isDisabledByModeAdd.value = true;
+  isDisabledByModeEdit.value = false;
+  isViewMailSettings.value = true;
+  isViewAbolitionAgencyApplicationUnavailablePeriod.value = true;
+  isViewAncillarySection.value = true;
+  isSystemChangingServiceClass.value = true;
+  Object.assign(unitPriceMasterData, initUnitPriceMasterData);
+  await nextTick();
+  unitPriceMasterData.billingDelayMonthsNumber = CURRENT_BILLING_DELAY_MONTHS;
+  unitPriceMasterData.billingInterval = BILLING_INTERVAL_MONTHLY;
+  if (formRef.value) {
+    formRef.value.resetValidation();
+  }
+  await getAgencyMasterData();
+  splitAreaMasterData();
+  drafting.value = false;
+  isSystemChangingServiceClass.value = false;
+};
+
+/**
+ * 取得した内容で請求遅れ月数を作成。
+ */
+const getBillingDelayMonthNumberData = async (): Promise<void> => {
+  const contractDivRequest = {
+    settingKey1: SYSTEM_SETTING_REQUEST.SETTING_KEY_BILLING_DELAY_MONTHS_NUMBER,
+    orderBy: [SYSTEM_SETTING_REQUEST.SETTING_VALUE_1]
+  };
+  const billingDelayMonthNumberResponse = await systemSettingRepository.searchSystemSetting(contractDivRequest);
+  if (!billingDelayMonthNumberResponse?.systemSetting?.length) {
+    dialogHttp.showDialogMessage(DialogType.ERROR, MESSAGE_ERROR_SYSTEM_FAILURE);
+    return Promise.reject(new Error());
+  }
+  const billingDelayMonthNumberList = billingDelayMonthNumberResponse.systemSetting.map(
+    (systemSetting: SystemSetting) => {
+      return {
+        key: StringHelper.isNumber(systemSetting.settingValue1)
+          ? parseInt(systemSetting.settingValue1)
+          : systemSetting.settingValue1,
+        text: systemSetting.settingValue2
+      };
+    }
+  );
+  monthBillingDelayList.value = [...billingDelayMonthNumberList];
+};
+
+/**
+ * 単価マスタ表示を処理する。
+ */
+const getUnitPriceInfoInit = async () => {
+  const freeSummaryResponse = await unitPriceMasterRepository.initUnitPriceInfo();
+  if (
+    !freeSummaryResponse?.freeSummaryList?.length ||
+    freeSummaryResponse.freeSummaryList.length != FREE_SUMMARY_REQUIRED_LENGTH
+  ) {
+    dialogHttp.showDialogMessage(DialogType.ERROR, MESSAGE_ERROR_SYSTEM_FAILURE);
+    return Promise.reject(new Error());
+  }
+  freeSummaryTitleList.value = freeSummaryResponse.freeSummaryList.map((item: FreeSummary) => {
+    return {
+      ...item,
+      cdPrefix: item.freeSummaryItemTitleCd.slice(0, 3)
+    };
+  });
+};
+
+/**
+ * 電力のエリア。
+ */
+const getElectricPowerCompanyArea = async () => {
+  const req = {
+    settingKey1: SYSTEM_SETTING_REQUEST.SETTING_KEY_ELECTRIC_POWER_COMPANY_AREA,
+    orderBy: [SYSTEM_SETTING_REQUEST.SETTING_VALUE_1]
+  };
+  const res = await systemSettingRepository.searchSystemSetting(req);
+  if (!res?.systemSetting?.length) {
+    dialogHttp.showDialogMessage(DialogType.ERROR, MESSAGE_ERROR_SYSTEM_FAILURE);
+    return Promise.reject(new Error());
+  }
+  electricPowerCompanyAreas.value = res.systemSetting.map((area) => {
+    return { ...area, settingValue1: area.settingValue1.padStart(2, '0') };
+  });
+};
+
+/**
+ * 検索条件を生成します。
+ *
+ * @param isClickSearchBtn 検索ボタンをクリックします
+ */
+const generateSearchCondition = (isClickSearchBtn: boolean): void => {
+  Object.keys(unitPriceInfoSearch).forEach((key) => {
+    const objField = searchConditionGroup[key];
+    if (isClickSearchBtn) {
+      objField.submittedValue = objField.isActive ? objField.inputValue : '';
+      objField.isSubmittedActive = objField.isActive;
+    } else {
+      objField.inputValue = objField.submittedValue;
+      objField.isActive = objField.isSubmittedActive;
+    }
+    unitPriceInfoSearch[key as keyof UnitPriceInfoSearchRequest] = objField.submittedValue;
+  });
+};
+
+/**
+ * 代理店スイッチデータをクリアします。
+ */
+const clearAgencySwitchData = (): void => {
+  agencySwitchData.key = Math.random();
+  agencySwitchData.sourceItems = [];
+  agencySwitchData.targetItems = [];
+};
+
+/**
+ * エリアデータをクリアする。
+ */
+const clearAreaSettingData = (): void => {
+  areaSettingData.key = Math.random();
+  areaSettingData.sourceItems = [];
+  areaSettingData.targetItems = [];
+};
+
+/**
+ * 条件動的検索を取得します。
+ *
+ * @param settingKey1 設定ＫＥＹ１
+ * @param inputValue 入力値
+ * @param dialogSearch ダイアログ検索
+ */
+const getConditionDynamicSearch = (
+  settingKey1: string,
+  inputValue: string | null,
+  dialogSearch = false
+): Array<DynamicSearch> => {
+  const dynamicSearchRequest: Array<DynamicSearch> = [
+    {
+      key: SYSTEM_SETTING_REQUEST.SETTING_KEY_1,
+      value: settingKey1,
+      dataType: '1',
+      condition: 1
+    }
+  ];
+  if (StringHelper.isEmpty(inputValue) || dialogSearch) {
+    return dynamicSearchRequest;
+  }
+  dynamicSearchRequest.push({
+    key: SYSTEM_SETTING_REQUEST.SETTING_VALUE_1,
+    value: inputValue,
+    dataType: '1',
+    condition: 1
+  });
+  return dynamicSearchRequest;
+};
+
+/**
+ * 代理店検索APIを呼出す。
+ */
+const getAgencyMasterData = async (): Promise<AgencySearchResponse> => {
+  const agencyMasterResponse = await agencyMasterRepository.agencySearch();
+  const agencyCdList = unitPriceMasterData.agencyList.map((agency) => agency.agencyCd);
+  clearAgencySwitchData();
+  agencyMasterResponse.agencyList.forEach((agency) => {
+    if (agencyCdList.includes(agency.agencyCd)) {
+      agencySwitchData.sourceItems.push(agency);
+    } else {
+      agencySwitchData.targetItems.push(agency);
+    }
+  });
+  return agencyMasterResponse;
+};
+
+/**
+ * 単価マスタのエリアデータを分割します。
+ */
+const splitAreaMasterData = () => {
+  clearAreaSettingData();
+  const usePossibleAreaCds = unitPriceMasterData.areaList.map((area) => area.usePossibleAreaCd);
+  const areaClones = ObjectHelper.deepClone(electricPowerCompanyAreas.value) as Array<SystemSetting>;
+  areaClones.forEach((area) => {
+    if (usePossibleAreaCds.includes(area.settingValue1)) {
+      areaSettingData.sourceItems.push(area);
+    } else {
+      areaSettingData.targetItems.push(area);
+    }
+  });
+};
+
+/**
+ * 動的検索データを検証します。
+ */
+const validateDynamicSearchData = async (): Promise<boolean> => {
+  const serviceClassCdResponse = await serviceClassCdRef.value?.searchHandle(true, true, true);
+  if (!serviceClassCdResponse) {
+    return false;
+  }
+  const serviceDetailClassCdResponse = await serviceDetailClassCdRef.value?.searchHandle(true, true, true);
+  if (!serviceDetailClassCdResponse) {
+    return false;
+  }
+  const connectionPowerTransmissionServiceMenuCdResponse =
+    await connectionPowerTransmissionServiceMenuCdRef.value?.searchHandle(true, true, true);
+  if (!disablesElectricityBusinessInfo.value && !connectionPowerTransmissionServiceMenuCdResponse) {
+    return false;
+  }
+  if (
+    !disablesElectricityBusinessInfo.value &&
+    unitPriceMasterData.electricityContractPlanDivCd &&
+    !(await electricityContractPlanDivCdRef.value?.searchHandle(true, true, true))
+  ) {
+    return false;
+  }
+  if (unitPriceMasterData.freeSummaryItem1 && !(await freeSummaryItem1Ref.value?.searchHandle(true, true, true))) {
+    return false;
+  }
+  if (unitPriceMasterData.freeSummaryItem2 && !(await freeSummaryItem2Ref.value?.searchHandle(true, true, true))) {
+    return false;
+  }
+  if (unitPriceMasterData.freeSummaryItem3 && !(await freeSummaryItem3Ref.value?.searchHandle(true, true, true))) {
+    return false;
+  }
+  if (unitPriceMasterData.freeSummaryItem4 && !(await freeSummaryItem4Ref.value?.searchHandle(true, true, true))) {
+    return false;
+  }
+  if (unitPriceMasterData.freeSummaryItem5 && !(await freeSummaryItem5Ref.value?.searchHandle(true, true, true))) {
+    return false;
+  }
+  if (unitPriceMasterData.freeSummaryItem6 && !(await freeSummaryItem6Ref.value?.searchHandle(true, true, true))) {
+    return false;
+  }
+  if (unitPriceMasterData.freeSummaryItem7 && !(await freeSummaryItem7Ref.value?.searchHandle(true, true, true))) {
+    return false;
+  }
+  if (unitPriceMasterData.freeSummaryItem8 && !(await freeSummaryItem8Ref.value?.searchHandle(true, true, true))) {
+    return false;
+  }
+  if (unitPriceMasterData.freeSummaryItem9 && !(await freeSummaryItem9Ref.value?.searchHandle(true, true, true))) {
+    return false;
+  }
+  if (unitPriceMasterData.freeSummaryItem10 && !(await freeSummaryItem10Ref.value?.searchHandle(true, true, true))) {
+    return false;
+  }
+  if (unitPriceMasterData.freeSummaryItem11 && !(await freeSummaryItem11Ref.value?.searchHandle(true, true, true))) {
+    return false;
+  }
+  return true;
+};
+
+/**
+ * フォームを検証する。
+ */
+const validateForm = async (): Promise<boolean> => {
+  formRef?.value?.resetValidation();
+  const formValidationResult = await validationUtil.validateAndFocusFirstError(formRef);
+  if (!formValidationResult?.valid) {
+    return false;
+  }
+  return true;
+};
+
+/**
+ * 自由集計項目の検索テキストに使用する値を取得する。
+ */
+const getFreeSummarySearchValue = (
+  index: number,
+  value: string | null = null,
+  isDialog: boolean = false
+): Array<DynamicSearch> => {
+  const freeSummaryTitle = freeSummaryTitleList.value[index];
+  let searchValue = freeSummaryTitle?.cdPrefix;
+  if (!isDialog && !value) {
+    searchValue = '';
+  } else if (value) {
+    searchValue += value;
+  }
+  return [
+    {
+      key: 'comment_no',
+      value: searchValue,
+      dataType: '1',
+      condition: 8
+    }
+  ];
+};
+
+/**
+ * 自由集計項目のラベルを取得する。
+ * @param index 自由集計項目タイトル配列のインデックス。
+ */
+const getFreeSummaryTitleLabel = (index: number): string => {
+  return (
+    freeSummaryTitleList?.value?.at(index)?.freeSummaryItemTitleName ||
+    i18nUtil.getFieldLabel(I18N_SUMMARY_ITEM_PARENT_KEY, `freeSummaryItem${index + 1}`)
+  );
+};
+
+/**
+ * ハンドルレジスタ単価情報。
+ */
+const handleRegisterUnitPriceInfo = async (
+  unitPriceInfoRegisterRequest: UnitPriceInfoRegisterRequest
+): Promise<void> => {
+  const langCodes = {
+    ...message000316,
+    ...codeStatus200
+  };
+  await unitPriceMasterRepository.registerUnitPriceInfo(unitPriceInfoRegisterRequest, langCodes);
+};
+
+/**
+ * ハンドル単価情報の更新。
+ */
+const handleUpdateUnitPriceInfo = async (unitPriceInfoRegisterRequest: UnitPriceInfoRegisterRequest): Promise<void> => {
+  const langCodes = {
+    ...message000303,
+    ...message000076,
+    ...codeStatus499,
+    ...codeStatus200
+  };
+  await unitPriceMasterRepository.updateUnitPriceInfo(unitPriceInfoRegisterRequest, langCodes);
+};
+
+/**
+ * ディスプレイを初期化します。
+ */
+const initDisplay = async (): Promise<void> => {
+  await getBillingDelayMonthNumberData();
+  TableHelper.resetHighlighted(unitPriceInfoList);
+  unitPriceInfoList.value = [];
+  searchConditionPanelStatus.value = CARD_COLLAPSE_PANEL_STATUS.OPEN;
+  unitPriceInfoTableRef.value?.clearSelectedRow();
+  onClearSearchCondition();
+  await clearUnitPriceMasterData();
+};
+
+/**
+ * 単価マスタデータをクリアします。
+ */
+const clearUnitPriceMasterData = async (): Promise<void> => {
+  isDisabledUnitPriceInfo.value = true;
+  isDisabledByModeAdd.value = true;
+  isDisabledByModeEdit.value = true;
+  isViewMailSettings.value = true;
+  isViewAbolitionAgencyApplicationUnavailablePeriod.value = true;
+  isViewAncillarySection.value = true;
+  isSystemChangingServiceClass.value = true;
+  Object.assign(unitPriceMasterData, initUnitPriceMasterData);
+  clearAgencySwitchData();
+  clearAreaSettingData();
+  await nextTick();
+  isSystemChangingServiceClass.value = false;
+};
+
+/**
+ * 低圧・高圧サービス分類コードの単価をnullに設定します。
+ */
+const handleUnitPriceForLowOrHighServiceClassCd = () => {
+  if (ELW_POWER_SERVICE_DIVS.some((div) => div === unitPriceMasterData.serviceClassCd)) {
+    unitPriceMasterData.unitPrice = null;
+  }
+};
+
+/**
+ * ポータル利用案内メールとお客様番号通知メールのテンプレート一覧を取得します。
+ */
+const getMailTemplates = async () => {
+  const request: MailTemplateSearchRequest = {
+    targetMailTypeList: [
+      { mailType: MailType.PORTAL_USAGE_GUIDE.key },
+      { mailType: MailType.CUSTOMER_NO_INFOMATION.key }
+    ]
+  };
+
+  const response = await mailTemplateRepository.search(request);
+
+  if (!response?.mailTemplateList?.length) {
+    dialogHttp.showDialogMessage(DialogType.ERROR, MESSAGE_ERROR_SYSTEM_FAILURE);
+    return Promise.reject(new Error());
+  }
+
+  const functionalGeneralSettingsRequest: FunctionalGeneralSettingsSearchRequest = {
+    functionId: FUNCTIONAL_SETTINGS_FUNCTION_ID_CONSTANT.FUNCTION_ID_MAIL_TEMPLATE_MASTER
+  };
+
+  const functionalGeneralSettingResponse =
+    await functionalGeneralSettingsSearchRepository.searchFunctionalGeneralSettings(functionalGeneralSettingsRequest);
+  if (ObjectHelper.isEmpty(functionalGeneralSettingResponse)) {
+    dialogHttp.showDialogMessage(DialogType.ERROR, MESSAGE_ERROR_SYSTEM_FAILURE);
+    return Promise.reject(new Error());
+  }
+
+  const excludedMailTemplateNos = functionalGeneralSettingResponse.functionalGeneralSettings.map(
+    (setting: FunctionalGeneralSetting) => setting.value
+  );
+
+  portalMailList.value = response.mailTemplateList
+    .filter(
+      (mailTemplate: MailTemplate) =>
+        mailTemplate.mailType === MailType.PORTAL_USAGE_GUIDE.key &&
+        !excludedMailTemplateNos.includes(String(mailTemplate.mailTemplateNo))
+    )
+    .map(
+      (mailTemplate: MailTemplate): DropDownItemModel => ({
+        key: Number(mailTemplate.mailTemplateNo),
+        text: mailTemplate.mailManagementName ?? null
+      })
+    );
+
+  customerMailList.value = response.mailTemplateList
+    .filter((mailTemplate: MailTemplate) => mailTemplate.mailType === MailType.CUSTOMER_NO_INFOMATION.key)
+    .map(
+      (mailTemplate: MailTemplate): DropDownItemModel => ({
+        key: Number(mailTemplate.mailTemplateNo),
+        text: mailTemplate.mailManagementName ?? null
+      })
+    );
+};
+</script>
+
+<template>
+  <v-form ref="formRef">
+    <v-form ref="searchCustomerFormRef">
+      <iplat-card-collapse
+        v-model="searchConditionPanelStatus"
+        :title="i18nUtil.getCommonText('searchCondition')"
+        :collapse-title="i18nUtil.getCommonText('collapseToggle')"
+      >
+        <iplat-text-field
+          v-model="searchConditionGroup.unitPriceCd.inputValue"
+          v-model:active="searchConditionGroup.unitPriceCd.isActive"
+          :label="i18nUtil.getCommonText('unitPriceCd')"
+          text-field-width="162"
+          :rules="[
+            (value: string) => Validation.required(value, i18nUtil.getCommonText('unitPriceCd')),
+            (value: string) => Validation.isInteger(value, i18nUtil.getCommonText('unitPriceCd'))
+          ]"
+          max-length="6"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 6)
+          ]"
+          label-width="160"
+        />
+        <iplat-text-field
+          v-model.trim="searchConditionGroup.unitName.inputValue"
+          v-model:active="searchConditionGroup.unitName.isActive"
+          :label="i18nUtil.getCommonText('unitName')"
+          text-field-width="730"
+          max-length="60"
+          :rules="[(value: string) => Validation.required(value, i18nUtil.getCommonText('unitName'))]"
+          label-width="160"
+        />
+        <iplat-dynamic-search
+          v-model="searchConditionGroup.serviceClassCd.inputValue"
+          v-model:active="searchConditionGroup.serviceClassCd.isActive"
+          :label="i18nUtil.getCommonText('serviceClass')"
+          object-code="cus007"
+          max-length="3"
+          text-field-width="170"
+          result-field-width="560"
+          :rules="[
+            (value: string) => Validation.required(value, i18nUtil.getCommonText('serviceClass')),
+            (value: string) => Validation.isInteger(value, i18nUtil.getCommonText('serviceClass'))
+          ]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 3)
+          ]"
+          label-width="160"
+          :focusout-condition="
+            StringHelper.isNotEmpty(searchConditionGroup.serviceClassCd.inputValue)
+              ? getConditionDynamicSearch(
+                  SYSTEM_SETTING_REQUEST.SETTING_KEY_SERVICE_DIV,
+                  searchConditionGroup.serviceClassCd.inputValue
+                )
+              : []
+          "
+          :dialog-condition="
+            getConditionDynamicSearch(
+              SYSTEM_SETTING_REQUEST.SETTING_KEY_SERVICE_DIV,
+              searchConditionGroup.serviceClassCd.inputValue,
+              true
+            )
+          "
+        />
+        <iplat-dynamic-search
+          v-model="searchConditionGroup.serviceDetailClassCd.inputValue"
+          v-model:active="searchConditionGroup.serviceDetailClassCd.isActive"
+          :label="i18nUtil.getCommonText('serviceDetailClassName')"
+          object-code="cus007"
+          max-length="3"
+          text-field-width="170"
+          result-field-width="560"
+          :rules="[
+            (value: string) => Validation.required(value, i18nUtil.getCommonText('serviceDetailClassName')),
+            (value: string) => Validation.isInteger(value, i18nUtil.getCommonText('serviceDetailClassName'))
+          ]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 3)
+          ]"
+          label-width="160"
+          :focusout-condition="
+            StringHelper.isNotEmpty(searchConditionGroup.serviceDetailClassCd.inputValue)
+              ? getConditionDynamicSearch(
+                  SYSTEM_SETTING_REQUEST.SETTING_KEY_SERVICE_DETAIL_DIV,
+                  searchConditionGroup.serviceDetailClassCd.inputValue
+                )
+              : []
+          "
+          :dialog-condition="
+            getConditionDynamicSearch(
+              SYSTEM_SETTING_REQUEST.SETTING_KEY_SERVICE_DETAIL_DIV,
+              searchConditionGroup.serviceDetailClassCd.inputValue,
+              true
+            )
+          "
+        />
+        <div class="d-flex justify-center">
+          <v-btn
+            width="140"
+            height="30"
+            class="mx-1 mt-8"
+            color="footer-lighten-1"
+            variant="flat"
+            @click="onClearSearchCondition()"
+          >
+            <span class="text-white">{{ i18nUtil.getCommonText('clearBtn') }}</span>
+          </v-btn>
+          <v-btn
+            width="140"
+            height="30"
+            class="mx-1 mt-8"
+            color="success"
+            variant="flat"
+            @click="onSearchUnitPriceInfo(true)"
+          >
+            <span class="text-white">{{ i18nUtil.getCommonText('searchBtn') }}</span>
+          </v-btn>
+        </div>
+      </iplat-card-collapse>
+    </v-form>
+    <iplat-card
+      :title="i18nUtil.getCommonText('searchResultList')"
+      :item-margin="true"
+    >
+      <iplat-data-table
+        ref="unitPriceInfoTableRef"
+        :items="unitPriceInfoList"
+        :headers="tableHeader"
+        :pagination="false"
+        :countItemText="i18nUtil.getCommonText('unitPrice')"
+        :itemsLength="unitPriceInfoList?.length"
+      >
+        <template #[`item.index`]="{ index }">
+          {{ index + 1 }}
+        </template>
+        <template #[`item.unitPrice`]="{ value }">
+          {{ StringHelper.customizeNumberFormat(value, { maximumFractionDigits: 2, minimumFractionDigits: 2 }) }}
+        </template>
+        <template #action-menu="{ selected }">
+          <v-tooltip
+            location="top"
+            class="no-wrap"
+            :text="i18nUtil.getCommonText('editHoverText')"
+          >
+            <template #activator="{ props }">
+              <v-btn
+                v-bind="props"
+                icon="mdi-pencil"
+                color="primary"
+                rounded="0"
+                @click="onActivateEditModeForUnitPriceInfo(selected)"
+              />
+            </template>
+          </v-tooltip>
+        </template>
+      </iplat-data-table>
+      <div class="d-flex justify-end">
+        <v-btn
+          width="140"
+          height="30"
+          color="primary"
+          variant="flat"
+          @click="onActivateAddModeForUnitPriceInfo()"
+        >
+          <span class="text-white">{{ i18nUtil.getCommonText('addBtn') }}</span>
+        </v-btn>
+      </div>
+    </iplat-card>
+    <iplat-card
+      :title="i18nUtil.getFieldLabel(I18N_INPUT_PRICE_INFO_PARENT_KEY, 'inputUnitPriceInfoTitle')"
+      :item-margin="true"
+    >
+      <iplat-sub-card :title="i18nUtil.getCommonText('basicInfoInputSectionTitle')">
+        <iplat-text-field
+          v-model="unitPriceMasterData.unitPriceCd"
+          :label="i18nUtil.getCommonText('unitPriceCd')"
+          text-field-width="162"
+          max-length="6"
+          :rules="[
+            (value: string) => Validation.required(value, i18nUtil.getCommonText('unitPriceCd')),
+            (value: string) => Validation.isInteger(value, i18nUtil.getCommonText('unitPriceCd'))
+          ]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 6)
+          ]"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo || isDisabledByModeEdit"
+          @input="drafting = true"
+        />
+        <iplat-text-field
+          v-model.trim="unitPriceMasterData.unitPriceName"
+          :label="i18nUtil.getCommonText('unitName')"
+          text-field-width="730"
+          :rules="[(value: string) => Validation.required(value, i18nUtil.getCommonText('unitName'))]"
+          max-length="60"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          @input="drafting = true"
+        />
+        <iplat-select
+          v-model="unitPriceMasterData.setDiscountParentFlag"
+          :label="i18nUtil.getCommonText('setDiscountParentFlag')"
+          item-title="text"
+          item-value="key"
+          :items="AttendancePossibility.list()"
+          label-width="212"
+          :width="162"
+          :disabled="isDisabledDiscountParentSetting || isDisabledUnitPriceInfo"
+          @change="drafting = true"
+        />
+        <iplat-select
+          v-model="unitPriceMasterData.childUnitPriceConfigurableFlag"
+          :label="i18nUtil.getFieldLabel(I18N_INPUT_PRICE_INFO_PARENT_KEY, 'childUnitPriceConfigurableFlag')"
+          item-title="text"
+          item-value="key"
+          :items="AttendancePossibility.list()"
+          label-width="212"
+          :width="162"
+          :disabled="isDisabledDiscountChildSetting || isDisabledUnitPriceInfo"
+          @change="drafting = true"
+        />
+        <iplat-dynamic-search
+          ref="serviceClassCdRef"
+          v-model="unitPriceMasterData.serviceClassCd"
+          :label="i18nUtil.getCommonText('serviceClass')"
+          object-code="cus007"
+          max-length="3"
+          text-field-width="170"
+          result-field-width="560"
+          :rules="[
+            (value: string) => Validation.required(value, i18nUtil.getCommonText('serviceClass')),
+            (value: string) => Validation.isInteger(value, i18nUtil.getCommonText('serviceClass'))
+          ]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 3)
+          ]"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="
+            StringHelper.isNotEmpty(unitPriceMasterData.serviceClassCd)
+              ? getConditionDynamicSearch(
+                  SYSTEM_SETTING_REQUEST.SETTING_KEY_SERVICE_DIV,
+                  unitPriceMasterData.serviceClassCd
+                )
+              : []
+          "
+          :dialog-condition="
+            getConditionDynamicSearch(
+              SYSTEM_SETTING_REQUEST.SETTING_KEY_SERVICE_DIV,
+              unitPriceMasterData.serviceClassCd,
+              true
+            )
+          "
+          @select:row="drafting = true"
+          @focusout-handle="handleUnitPriceForLowOrHighServiceClassCd"
+          @input="drafting = true"
+        />
+        <iplat-dynamic-search
+          ref="serviceDetailClassCdRef"
+          v-model="unitPriceMasterData.serviceDetailClassCd"
+          :label="i18nUtil.getCommonText('serviceDetailClassName')"
+          object-code="cus007"
+          max-length="3"
+          text-field-width="170"
+          result-field-width="560"
+          :rules="[
+            (value: string) => Validation.required(value, i18nUtil.getCommonText('serviceDetailClassName')),
+            (value: string) => Validation.isInteger(value, i18nUtil.getCommonText('serviceDetailClassName'))
+          ]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 3)
+          ]"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="
+            StringHelper.isNotEmpty(unitPriceMasterData.serviceDetailClassCd || '')
+              ? getConditionDynamicSearch(
+                  SYSTEM_SETTING_REQUEST.SETTING_KEY_SERVICE_DETAIL_DIV,
+                  unitPriceMasterData.serviceDetailClassCd || ''
+                )
+              : []
+          "
+          :dialog-condition="
+            getConditionDynamicSearch(
+              SYSTEM_SETTING_REQUEST.SETTING_KEY_SERVICE_DETAIL_DIV,
+              unitPriceMasterData.serviceDetailClassCd || '',
+              true
+            )
+          "
+          @select:row="drafting = true"
+          @input="drafting = true"
+        />
+      </iplat-sub-card>
+      <iplat-sub-card
+        v-if="isViewAncillarySection"
+        :title="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'title')"
+      >
+        <iplat-date-picker
+          v-model="unitPriceMasterData.ancillaryApplyStartYmd"
+          :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryApplyStartYmd')"
+          :field-name="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryApplyStartYmd')"
+          :text-field-width="162"
+          :init-format="true"
+          :format-function="[(value: string) => StringHelper.convertToHaftWidth(value)]"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+        />
+        <iplat-date-picker
+          v-model="unitPriceMasterData.ancillaryApplyFinishYmd"
+          :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryApplyFinishYmd')"
+          :field-name="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryApplyFinishYmd')"
+          :text-field-width="162"
+          :init-format="true"
+          :format-function="[(value: string) => StringHelper.convertToHaftWidth(value)]"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+        />
+        <iplat-text-field
+          v-model="unitPriceMasterData.ancillaryFirstMonths"
+          :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryFirstMonths')"
+          text-field-width="45"
+          textFieldAlign="end"
+          max-length="2"
+          :rules="[
+            (value: string) =>
+              Validation.isInteger(
+                value,
+                i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryFirstMonths')
+              )
+          ]"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+        />
+        <iplat-text-field
+          v-model.trim="unitPriceMasterData.ancillaryAppliedInterval"
+          :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryAppliedInterval')"
+          text-field-width="45"
+          textFieldAlign="end"
+          max-length="2"
+          :format-function="[(value: string) => StringHelper.convertToHaftWidth(value)]"
+          :rules="[
+            (value: string) =>
+              Validation.isInteger(
+                value,
+                i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryAppliedInterval')
+              )
+          ]"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+        />
+        <div class="d-flex align-start gc-9">
+          <iplat-text-field
+            v-model.trim="unitPriceMasterData.ancillaryCount"
+            :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryCount')"
+            text-field-width="80"
+            textFieldAlign="end"
+            max-length="3"
+            :format-function="[(value: string) => StringHelper.convertToHaftWidth(value)]"
+            :rules="[
+              (value: string) =>
+                Validation.isInteger(
+                  value,
+                  i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryCount')
+                )
+            ]"
+            label-width="212"
+            :disabled="isDisabledUnitPriceInfo"
+          />
+          <iplat-checkbox
+            v-model="unitPriceMasterData.ancillaryCountNoLimit"
+            :true-value="1"
+            :false-value="0"
+            :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryCountNoLimit')"
+            :disabled="isDisabledUnitPriceInfo"
+          />
+        </div>
+
+        <iplat-select
+          v-model="unitPriceMasterData.ancillaryPartner"
+          :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryPartner')"
+          item-title="text"
+          item-value="key"
+          :items="AncillaryPartner.list()"
+          label-width="212"
+          :width="162"
+          :disabled="isDisabledUnitPriceInfo"
+        />
+        <iplat-select
+          v-model="unitPriceMasterData.ancillaryCalculationMethod"
+          :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryCalculationMethod')"
+          item-title="text"
+          item-value="key"
+          :items="CalculationMethod.list()"
+          label-width="212"
+          :width="162"
+          :disabled="isDisabledUnitPriceInfo"
+        />
+        <iplat-text-field
+          v-model="unitPriceMasterData.ancillaryConfficient"
+          :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryConfficient')"
+          text-field-width="135"
+          textFieldAlign="end"
+          max-length="3"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+        />
+        <div class="d-flex align-start">
+          <div style="width: 212px">
+            <span>
+              {{ i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryApplied') }}
+            </span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(5, 1fr); column-gap: 25px">
+            <iplat-checkbox
+              v-model="unitPriceMasterData.isAncillaryAppliedToBill"
+              :true-value="1"
+              :false-value="0"
+              :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryAppliedToBill')"
+              :disabled="isDisabledUnitPriceInfo"
+            />
+            <iplat-checkbox
+              v-model="unitPriceMasterData.isAncillaryAppliedToBasic"
+              :true-value="1"
+              :false-value="0"
+              :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryAppliedToBasic')"
+              :disabled="isDisabledUnitPriceInfo"
+            />
+            <iplat-checkbox
+              v-model="unitPriceMasterData.isAncillaryAppliedToEle"
+              :true-value="1"
+              :false-value="0"
+              :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryAppliedToEle')"
+              :disabled="isDisabledUnitPriceInfo"
+            />
+            <iplat-checkbox
+              v-model="unitPriceMasterData.isAncillaryAppliedToRendue"
+              :true-value="1"
+              :false-value="0"
+              :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryAppliedToRendue')"
+              :disabled="isDisabledUnitPriceInfo"
+            />
+            <iplat-checkbox
+              v-model="unitPriceMasterData.isAncillaryAppliedToFuelcost"
+              :true-value="1"
+              :false-value="0"
+              :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryAppliedToFuelcost')"
+              :disabled="isDisabledUnitPriceInfo"
+            />
+            <iplat-checkbox
+              v-model="unitPriceMasterData.isAncillaryAppliedToMarketLinkage"
+              :true-value="1"
+              :false-value="0"
+              :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryAppliedToMarketLinkage')"
+              :disabled="isDisabledUnitPriceInfo"
+            />
+            <iplat-checkbox
+              v-model="unitPriceMasterData.isAncillaryAppliedToMarketAdjustment"
+              :true-value="1"
+              :false-value="0"
+              :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryAppliedToMarketAdjustment')"
+              :disabled="isDisabledUnitPriceInfo"
+            />
+            <iplat-checkbox
+              v-model="unitPriceMasterData.isAncillaryAppliedToDiscount"
+              :true-value="1"
+              :false-value="0"
+              :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryAppliedToDiscount')"
+              :disabled="isDisabledUnitPriceInfo"
+            />
+            <iplat-checkbox
+              v-model="unitPriceMasterData.isAncillaryAppliedToArbitraryPrice"
+              :true-value="1"
+              :false-value="0"
+              :label="i18nUtil.getFieldLabel(I18N_ADDITIONAL_SERVICES_PARENT_KEY, 'ancillaryAppliedToArbitraryPrice')"
+              :disabled="isDisabledUnitPriceInfo"
+            />
+          </div>
+        </div>
+      </iplat-sub-card>
+
+      <iplat-sub-card :title="i18nUtil.getFieldLabel(I18N_ELECTRICITY_BUSINESS_RELATED_INFO, 'title')">
+        <iplat-text-field
+          ref="planIdRef"
+          v-model.trim="unitPriceMasterData.planId"
+          :label="i18nUtil.getCommonText('planId')"
+          max-length="20"
+          text-field-width="162"
+          label-width="212"
+          :rules="[
+            isPlanIdRequired
+              ? (value: string) =>
+                  Validation.required(
+                    value,
+                    i18nUtil.getCommonText('planId'),
+                    isClickRegisterBtn ? i18nUtil.getMessage('000338', i18nUtil.getCommonText('planId')) : ''
+                  )
+              : true,
+            (value: string) => Validation.isValidHalfWidthChars(value, i18nUtil.getCommonText('planId'))
+          ]"
+          :format-function="[
+            (value: string) => StringHelper.convertKatakanaToHalfWidth(StringHelper.convertToHaftWidth(value))
+          ]"
+          :disabled="isDisabledUnitPriceInfo || !isPlanIdRequired"
+          @input="drafting = true"
+        />
+        <iplat-dynamic-search
+          ref="connectionPowerTransmissionServiceMenuCdRef"
+          v-model="connectionPowerTransmissionServiceMenuCdStr"
+          :label="i18nUtil.getCommonText('connectionPowerTransmissionServiceMenu')"
+          object-code="cus007"
+          max-length="5"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :rules="[
+            !disablesElectricityBusinessInfo
+              ? (value: string) =>
+                  Validation.required(value, i18nUtil.getCommonText('connectionPowerTransmissionServiceMenu'))
+              : true,
+            (value: string) =>
+              Validation.isInteger(value, i18nUtil.getCommonText('connectionPowerTransmissionServiceMenu'))
+          ]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 5)
+          ]"
+          :disabled="isDisabledUnitPriceInfo || disablesElectricityBusinessInfo"
+          :focusout-condition="
+            StringHelper.isNotEmpty(connectionPowerTransmissionServiceMenuCdStr)
+              ? getConditionDynamicSearch(powerTransmissionServiceKey, connectionPowerTransmissionServiceMenuCdStr)
+              : []
+          "
+          :dialog-condition="
+            getConditionDynamicSearch(powerTransmissionServiceKey, connectionPowerTransmissionServiceMenuCdStr, true)
+          "
+          @select:row="drafting = true"
+          @input="drafting = true"
+        />
+        <iplat-dynamic-search
+          ref="electricityContractPlanDivCdRef"
+          v-model="unitPriceMasterData.electricityContractPlanDivCd"
+          :label="i18nUtil.getCommonText('electricityContractPlanDiv')"
+          object-code="cus007"
+          max-length="3"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :rules="[
+            isRequiredElectricityContractPlanDivCd
+              ? (value: string) => Validation.required(value, i18nUtil.getCommonText('electricityContractPlanDiv'))
+              : true,
+            (value: string) => Validation.isInteger(value, i18nUtil.getCommonText('electricityContractPlanDiv'))
+          ]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 3)
+          ]"
+          :disabled="isDisabledUnitPriceInfo || !isRequiredElectricityContractPlanDivCd"
+          :focusout-condition="
+            unitPriceMasterData.electricityContractPlanDivCd !== null
+              ? getConditionDynamicSearch(
+                  SYSTEM_SETTING_REQUEST.SETTING_KEY_ELECTRICITY_CONTRACT_PLAN_DIV,
+                  unitPriceMasterData.electricityContractPlanDivCd?.toString() || ''
+                )
+              : []
+          "
+          :dialog-condition="
+            getConditionDynamicSearch(
+              SYSTEM_SETTING_REQUEST.SETTING_KEY_ELECTRICITY_CONTRACT_PLAN_DIV,
+              unitPriceMasterData.electricityContractPlanDivCd?.toString() || '',
+              true
+            )
+          "
+          @select:row="drafting = true"
+          @input="drafting = true"
+        />
+      </iplat-sub-card>
+
+      <iplat-sub-card
+        v-if="isViewMailSettings"
+        :title="i18nUtil.getFieldLabel(I18N_MAIL_SETTINGS_PARENT_KEY, 'title')"
+      >
+        <iplat-select
+          v-model="unitPriceMasterData.portalUsageGuideMailTemplateId"
+          :label="i18nUtil.getFieldLabel(I18N_MAIL_SETTINGS_PARENT_KEY, 'portalUsageGuideMailTemplate')"
+          item-title="text"
+          item-value="key"
+          :items="portalMailList"
+          label-width="212"
+          :width="315"
+          :disabled="isDisabledUnitPriceInfo"
+        />
+        <iplat-select
+          v-model="unitPriceMasterData.customerNoInformationMailTemplateId"
+          :label="i18nUtil.getFieldLabel(I18N_MAIL_SETTINGS_PARENT_KEY, 'customerNoInformationMailTemplate')"
+          item-title="text"
+          item-value="key"
+          :items="customerMailList"
+          label-width="212"
+          :width="315"
+          :disabled="isDisabledUnitPriceInfo"
+        />
+      </iplat-sub-card>
+
+      <iplat-sub-card :title="i18nUtil.getFieldLabel(I18N_PRICE_INFO_PARENT_KEY, 'title')">
+        <iplat-money-text-field
+          v-model="unitPriceMasterData.unitPrice"
+          :label="i18nUtil.getCommonText('billingUnitPrice')"
+          :field-name="i18nUtil.getCommonText('billingUnitPrice')"
+          text-field-align="end"
+          :max-length="12"
+          :fraction-digits="2"
+          :max-value="999999999.99"
+          :min-value="0"
+          text-field-width="162"
+          label-width="212"
+          :rules="[
+            disablesElectricityBusinessInfo
+              ? (value: string) => Validation.required(value, i18nUtil.getCommonText('billingUnitPrice'))
+              : true
+          ]"
+          :disabled="isDisabledUnitPriceInfo"
+          @input="drafting = true"
+        />
+      </iplat-sub-card>
+      <iplat-sub-card :title="i18nUtil.getCommonText('tax')">
+        <iplat-select
+          v-model="unitPriceMasterData.taxDiv"
+          :label="i18nUtil.getCommonText('taxDiv')"
+          item-title="text"
+          item-value="key"
+          :items="taxCategoryList"
+          :width="162"
+          :rules="[(value: string) => Validation.required(value, i18nUtil.getCommonText('taxDiv'))]"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          @change="drafting = true"
+        />
+      </iplat-sub-card>
+      <iplat-sub-card :title="i18nUtil.getFieldLabel(I18N_CATEGORY_INFO_PARENT_KEY, 'title')">
+        <iplat-select
+          v-model="unitPriceMasterData.nameChangePossibility"
+          :label="i18nUtil.getCommonText('nameChangePossibility')"
+          item-title="text"
+          item-value="key"
+          :items="nameEditAbilityList"
+          :width="162"
+          :rules="[(value: string) => Validation.required(value, i18nUtil.getCommonText('nameChangePossibility'))]"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          @change="drafting = true"
+        />
+        <div class="d-flex justify-space-between gap-select-group">
+          <iplat-select
+            v-model="unitPriceMasterData.priceChangePossibility"
+            :label="i18nUtil.getCommonText('priceChangePossibility')"
+            item-title="text"
+            item-value="key"
+            :items="priceChangePossibilityList"
+            :width="162"
+            :rules="[(value: string) => Validation.required(value, i18nUtil.getCommonText('priceChangePossibility'))]"
+            label-width="212"
+            :disabled="isDisabledUnitPriceInfo"
+            @change="drafting = true"
+          />
+          <iplat-select
+            v-model="unitPriceMasterData.billingDelayMonthsNumber"
+            :label="i18nUtil.getCommonText('billingDelayMonthsNumber')"
+            :items="monthBillingDelayList"
+            item-title="text"
+            item-value="key"
+            :width="162"
+            :disabled="isDisabledUnitPriceInfo"
+            :rules="[(value: string) => Validation.required(value, i18nUtil.getCommonText('billingDelayMonthsNumber'))]"
+            :blankOption="false"
+            @change="drafting = true"
+          />
+        </div>
+        <div class="d-flex justify-space-between gap-select-group">
+          <iplat-text-field
+            v-model="unitPriceMasterData.billingInterval"
+            :label="i18nUtil.getCommonText('billingInterval')"
+            text-field-width="162"
+            text-field-align="end"
+            max-length="2"
+            :rules="[
+              (value: string) => Validation.required(value, i18nUtil.getCommonText('billingInterval')),
+              (value: string) => Validation.isInteger(value, i18nUtil.getCommonText('billingInterval')),
+              (value: string) => Validation.minValue(value, 1, i18nUtil.getCommonText('billingInterval')),
+              (value: string) => Validation.maxValue(value, 12, i18nUtil.getCommonText('billingInterval'))
+            ]"
+            :format-function="[
+              (value: string) => StringHelper.convertToHaftWidth(value),
+              (value: string) => (StringHelper.isNumber(value) ? parseInt(value, 10) : value)
+            ]"
+            label-width="212"
+            :disabled="isDisabledUnitPriceInfo"
+            @input="drafting = true"
+          />
+          <iplat-select
+            v-model="unitPriceMasterData.billingTiming"
+            :label="i18nUtil.getCommonText('billingTiming')"
+            item-title="text"
+            item-value="key"
+            :items="billingPeriodList"
+            :rules="[
+              isRequiredProrateFractionProcessing
+                ? (value: string) =>
+                    Validation.required(
+                      value,
+                      i18nUtil.getCommonText('billingTiming'),
+                      isClickRegisterBtn ? i18nUtil.getMessage('000338', i18nUtil.getCommonText('billingTiming')) : ''
+                    )
+                : []
+            ]"
+            :width="162"
+            :disabled="isDisabledUnitPriceInfo"
+            :active="isRequiredProrateFractionProcessing"
+            :hide-switch="true"
+            @change="drafting = true"
+          />
+        </div>
+        <div class="gap-select-group d-flex justify-space-between">
+          <iplat-select
+            v-model="unitPriceMasterData.prorate"
+            :label="i18nUtil.getCommonText('prorate')"
+            item-title="text"
+            item-value="key"
+            :items="prorateList"
+            :width="162"
+            :rules="[(value: string) => Validation.required(value, i18nUtil.getCommonText('prorate'))]"
+            label-width="212"
+            :disabled="isDisabledUnitPriceInfo"
+            @change="drafting = true"
+          />
+          <iplat-select
+            v-model="unitPriceMasterData.prorateFractionProcessing"
+            :label="i18nUtil.getCommonText('prorateFractionProcessing')"
+            item-title="text"
+            item-value="key"
+            :items="dailyRoundingClassificationList"
+            :width="162"
+            :rules="[
+              isRequiredDailyRoundingClassification
+                ? (value: string) =>
+                    Validation.required(
+                      value,
+                      i18nUtil.getCommonText('prorateFractionProcessing'),
+                      isClickRegisterBtn
+                        ? i18nUtil.getMessage('000338', i18nUtil.getCommonText('prorateFractionProcessing'))
+                        : ''
+                    )
+                : []
+            ]"
+            :disabled="isDisabledUnitPriceInfo"
+            :active="isRequiredDailyRoundingClassification"
+            :hide-switch="true"
+            @change="drafting = true"
+          />
+        </div>
+      </iplat-sub-card>
+
+      <iplat-sub-card
+        v-if="isViewAbolitionAgencyApplicationUnavailablePeriod"
+        :title="i18nUtil.getFieldLabel(I18N_ABOLITION_AGENCY_APPLICATION_PARENT_KEY, 'title')"
+      >
+        <iplat-year-month-day-range
+          v-model:from-date="unitPriceMasterData.abolitionAgencyApplicationUnavailablePeriodStartYmd"
+          v-model:to-date="unitPriceMasterData.abolitionAgencyApplicationUnavailablePeriodFinishYmd"
+          :label="i18nUtil.getFieldLabel(I18N_ABOLITION_AGENCY_APPLICATION_PARENT_KEY, 'title')"
+          label-width="212"
+          :format-function="[StringHelper.convertToHaftWidth]"
+          :disabled="isDisabledUnitPriceInfo"
+        />
+      </iplat-sub-card>
+
+      <iplat-sub-card :title="i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'title')">
+        <iplat-select
+          v-model="unitPriceMasterData.planPointTargetDiv"
+          :label="i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'planPointTargetDiv')"
+          item-title="text"
+          item-value="key"
+          :items="TargetDivision.list()"
+          :width="162"
+          :rules="[
+            (value: string) =>
+              Validation.required(value, i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'planPointTargetDiv'))
+          ]"
+          label-width="212"
+          :blank-option="false"
+          :disabled="isDisabledUnitPriceInfo || !isPowerLowPressure"
+        />
+        <iplat-select
+          v-model="unitPriceMasterData.unitPointTargetDiv"
+          :label="i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'unitPointTargetDiv')"
+          item-title="text"
+          item-value="key"
+          :items="TargetDivision.list()"
+          :width="162"
+          :rules="[
+            (value: string) =>
+              Validation.required(value, i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'unitPointTargetDiv'))
+          ]"
+          label-width="212"
+          :blank-option="false"
+          :disabled="isDisabledUnitPriceInfo"
+        />
+        <iplat-text-field
+          v-model.trim="unitPriceMasterData.pointGrantUnit"
+          :label="i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'pointGrantUnit')"
+          text-field-width="162"
+          textFieldAlign="end"
+          max-length="8"
+          :rules="[
+            isPowerLowPressure
+              ? (value: string) =>
+                  Validation.required(
+                    value,
+                    i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'pointGrantUnit'),
+                    isClickRegisterBtn
+                      ? i18nUtil.getMessage(
+                          '000338',
+                          i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'pointGrantUnit')
+                        )
+                      : ''
+                  )
+              : true,
+            (value: string) =>
+              Validation.isInteger(value, i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'pointGrantUnit'))
+          ]"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo || !isPowerLowPressure"
+        />
+        <iplat-text-field
+          v-model.trim="unitPriceMasterData.perUnitGrantPoint"
+          :label="i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'perUnitGrantPoint')"
+          text-field-width="162"
+          textFieldAlign="end"
+          max-length="3"
+          :rules="[
+            isPowerLowPressure
+              ? (value: string) =>
+                  Validation.required(
+                    value,
+                    i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'perUnitGrantPoint'),
+                    isClickRegisterBtn
+                      ? i18nUtil.getMessage(
+                          '000338',
+                          i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'perUnitGrantPoint')
+                        )
+                      : ''
+                  )
+              : true,
+            (value: string) =>
+              Validation.isInteger(value, i18nUtil.getFieldLabel(I18N_PONTA_MANAGEMENT_PARENT_KEY, 'perUnitGrantPoint'))
+          ]"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo || !isPowerLowPressure"
+        />
+      </iplat-sub-card>
+
+      <iplat-sub-card :title="i18nUtil.getFieldLabel(I18N_SUMMARY_ITEM_PARENT_KEY, 'title')">
+        <iplat-dynamic-search
+          ref="freeSummaryItem1Ref"
+          v-model="unitPriceMasterData.freeSummaryItem1"
+          :label="getFreeSummaryTitleLabel(0)"
+          :rules="[(value: string) => Validation.isInteger(value, getFreeSummaryTitleLabel(0))]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 4)
+          ]"
+          object-code="cus001"
+          max-length="4"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="getFreeSummarySearchValue(0, unitPriceMasterData.freeSummaryItem1)"
+          :dialog-condition="getFreeSummarySearchValue(0, null, true)"
+        />
+        <iplat-dynamic-search
+          ref="freeSummaryItem2Ref"
+          v-model="unitPriceMasterData.freeSummaryItem2"
+          :label="getFreeSummaryTitleLabel(1)"
+          :rules="[(value: string) => Validation.isInteger(value, getFreeSummaryTitleLabel(1))]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 4)
+          ]"
+          object-code="cus001"
+          max-length="4"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="getFreeSummarySearchValue(1, unitPriceMasterData.freeSummaryItem2)"
+          :dialog-condition="getFreeSummarySearchValue(1, null, true)"
+        />
+        <iplat-dynamic-search
+          ref="freeSummaryItem3Ref"
+          v-model="unitPriceMasterData.freeSummaryItem3"
+          :label="getFreeSummaryTitleLabel(2)"
+          :rules="[(value: string) => Validation.isInteger(value, getFreeSummaryTitleLabel(2))]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 4)
+          ]"
+          object-code="cus001"
+          max-length="4"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="getFreeSummarySearchValue(2, unitPriceMasterData.freeSummaryItem3)"
+          :dialog-condition="getFreeSummarySearchValue(2, null, true)"
+        />
+        <iplat-dynamic-search
+          ref="freeSummaryItem4Ref"
+          v-model="unitPriceMasterData.freeSummaryItem4"
+          :label="getFreeSummaryTitleLabel(3)"
+          :rules="[(value: string) => Validation.isInteger(value, getFreeSummaryTitleLabel(3))]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 4)
+          ]"
+          object-code="cus001"
+          max-length="4"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="getFreeSummarySearchValue(3, unitPriceMasterData.freeSummaryItem4)"
+          :dialog-condition="getFreeSummarySearchValue(3, null, true)"
+        />
+        <iplat-dynamic-search
+          ref="freeSummaryItem5Ref"
+          v-model="unitPriceMasterData.freeSummaryItem5"
+          :label="getFreeSummaryTitleLabel(4)"
+          :rules="[(value: string) => Validation.isInteger(value, getFreeSummaryTitleLabel(4))]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 4)
+          ]"
+          object-code="cus001"
+          max-length="4"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="getFreeSummarySearchValue(4, unitPriceMasterData.freeSummaryItem5)"
+          :dialog-condition="getFreeSummarySearchValue(4, null, true)"
+        />
+        <iplat-dynamic-search
+          ref="freeSummaryItem6Ref"
+          v-model="unitPriceMasterData.freeSummaryItem6"
+          :label="getFreeSummaryTitleLabel(5)"
+          :rules="[(value: string) => Validation.isInteger(value, getFreeSummaryTitleLabel(5))]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 4)
+          ]"
+          object-code="cus001"
+          max-length="4"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="getFreeSummarySearchValue(5, unitPriceMasterData.freeSummaryItem6)"
+          :dialog-condition="getFreeSummarySearchValue(5, null, true)"
+        />
+        <iplat-dynamic-search
+          ref="freeSummaryItem7Ref"
+          v-model="unitPriceMasterData.freeSummaryItem7"
+          :label="getFreeSummaryTitleLabel(6)"
+          :rules="[(value: string) => Validation.isInteger(value, getFreeSummaryTitleLabel(6))]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 4)
+          ]"
+          object-code="cus001"
+          max-length="4"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="getFreeSummarySearchValue(6, unitPriceMasterData.freeSummaryItem7)"
+          :dialog-condition="getFreeSummarySearchValue(6, null, true)"
+        />
+        <iplat-dynamic-search
+          ref="freeSummaryItem8Ref"
+          v-model="unitPriceMasterData.freeSummaryItem8"
+          :label="getFreeSummaryTitleLabel(7)"
+          :rules="[(value: string) => Validation.isInteger(value, getFreeSummaryTitleLabel(7))]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 4)
+          ]"
+          object-code="cus001"
+          max-length="4"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="getFreeSummarySearchValue(7, unitPriceMasterData.freeSummaryItem8)"
+          :dialog-condition="getFreeSummarySearchValue(7, null, true)"
+        />
+        <iplat-dynamic-search
+          ref="freeSummaryItem9Ref"
+          v-model="unitPriceMasterData.freeSummaryItem9"
+          :label="getFreeSummaryTitleLabel(8)"
+          :rules="[(value: string) => Validation.isInteger(value, getFreeSummaryTitleLabel(8))]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 4)
+          ]"
+          object-code="cus001"
+          max-length="4"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="getFreeSummarySearchValue(8, unitPriceMasterData.freeSummaryItem9)"
+          :dialog-condition="getFreeSummarySearchValue(8, null, true)"
+        />
+        <iplat-dynamic-search
+          ref="freeSummaryItem10Ref"
+          v-model="unitPriceMasterData.freeSummaryItem10"
+          :label="getFreeSummaryTitleLabel(9)"
+          :rules="[(value: string) => Validation.isInteger(value, getFreeSummaryTitleLabel(9))]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 4)
+          ]"
+          object-code="cus001"
+          max-length="4"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="getFreeSummarySearchValue(9, unitPriceMasterData.freeSummaryItem10)"
+          :dialog-condition="getFreeSummarySearchValue(9, null, true)"
+        />
+        <iplat-dynamic-search
+          ref="freeSummaryItem11Ref"
+          v-model="unitPriceMasterData.freeSummaryItem11"
+          :label="getFreeSummaryTitleLabel(10)"
+          :rules="[(value: string) => Validation.isInteger(value, getFreeSummaryTitleLabel(10))]"
+          :format-function="[
+            (value: string) => StringHelper.convertToHaftWidth(value),
+            (value: string) => StringHelper.addLeadingZeros(value, 4)
+          ]"
+          object-code="cus001"
+          max-length="4"
+          text-field-width="170"
+          result-field-width="560"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          :focusout-condition="getFreeSummarySearchValue(10, unitPriceMasterData.freeSummaryItem11)"
+          :dialog-condition="getFreeSummarySearchValue(10, null, true)"
+        />
+      </iplat-sub-card>
+      <iplat-sub-card :title="i18nUtil.getFieldLabel(I18N_AGENCY_SETTING_INFO_PARENT_KEY, 'title')">
+        <iplat-switch-select
+          :key="agencySwitchData.key"
+          v-model="agencySwitchData"
+          label=""
+          :source-title="i18nUtil.getFieldLabel(I18N_AGENCY_SETTING_INFO_PARENT_KEY, 'availableAgencies')"
+          :target-title="i18nUtil.getFieldLabel(I18N_AGENCY_SETTING_INFO_PARENT_KEY, 'unavailableAgencies')"
+          display-field="agencyCd"
+          width="900"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          @select:item="drafting = true"
+        >
+          <template #source-item="{ sourceItem }">
+            <div class="text-truncate">
+              {{ StringHelper.joinNonEmptyWithSpace(sourceItem.kanjiName1, sourceItem.kanjiName2) }}
+            </div>
+          </template>
+          <template #target-item="{ targetItem }">
+            <div class="text-truncate">
+              {{ StringHelper.joinNonEmptyWithSpace(targetItem.kanjiName1, targetItem.kanjiName2) }}
+            </div>
+          </template>
+        </iplat-switch-select>
+      </iplat-sub-card>
+      <iplat-sub-card :title="i18nUtil.getFieldLabel(I18N_AREA_SETTING_PARENT_KEY, 'title')">
+        <iplat-switch-select
+          :key="areaSettingData.key"
+          v-model="areaSettingData"
+          label=""
+          :source-title="i18nUtil.getFieldLabel(I18N_AREA_SETTING_PARENT_KEY, 'usableArea')"
+          :target-title="i18nUtil.getFieldLabel(I18N_AREA_SETTING_PARENT_KEY, 'unusableArea')"
+          display-field="settingValue1"
+          width="900"
+          label-width="212"
+          :disabled="isDisabledUnitPriceInfo"
+          @select:item="drafting = true"
+        >
+          <template #source-item="{ sourceItem }">
+            <div class="text-truncate">
+              {{ sourceItem.settingValue2 }}
+            </div>
+          </template>
+          <template #target-item="{ targetItem }">
+            <div class="text-truncate">
+              {{ targetItem.settingValue2 }}
+            </div>
+          </template>
+        </iplat-switch-select>
+      </iplat-sub-card>
+    </iplat-card>
+    <iplat-footer-page>
+      <div class="d-flex gc-2">
+        <iplat-delete-btn
+          :disabled="isDisabledByModeAdd"
+          :entity-name="i18nUtil.getFieldLabel(I18N_PRICE_INFO_PARENT_KEY, 'title')"
+          @click="onDeleteUnitPriceInfo()"
+        />
+        <v-btn
+          height="36"
+          width="140"
+          color="success"
+          variant="flat"
+          :disabled="isDisabledByModeAdd && isDisabledByModeEdit"
+          @click="onRegisterUnitPriceInfo()"
+        >
+          <template #prepend>
+            <v-icon color="white">mdi-check-circle</v-icon>
+          </template>
+          <span class="text-white">{{ i18nUtil.getCommonText('registerBtn') }}</span>
+        </v-btn>
+      </div>
+    </iplat-footer-page>
+  </v-form>
+</template>
+
+<style scoped lang="scss">
+.gap-select-group {
+  width: 60%;
+}
+</style>
